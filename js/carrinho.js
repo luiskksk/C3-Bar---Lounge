@@ -835,7 +835,7 @@ function atualizarCarrinho() {
                 <button
                     type="button"
                     class="c3-carrinho-remover"
-                    data-nome="${produto.nome}"
+                    data-nome="${escaparHTML(produto.nome)}"
                     aria-label="Remover ${escaparHTML(produto.nome)}"
                 >
                     ×
