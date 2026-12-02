@@ -821,7 +821,7 @@ function atualizarCarrinho() {
                         <button
                             type="button"
                             class="c3-carrinho-qtd"
-                            data-nome="${produto.nome}"
+                            data-nome="${escaparHTML(produto.nome)}"
                             data-valor="1"
                         >
                             +
