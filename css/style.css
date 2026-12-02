@@ -17123,3 +17123,31 @@ body.conta-modal-aberto {
     width: min(65vw, 265px);
   }
 }
+
+
+/* =====================================
+   ESQUECI MINHA SENHA
+===================================== */
+
+.login-esqueci-senha {
+    align-self: flex-end;
+    margin-top: -7px;
+    padding: 2px 0;
+    border: 0;
+    background: transparent;
+    color: var(--roxo, #a45cff);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: color .2s, opacity .2s;
+}
+
+.login-esqueci-senha:hover {
+    color: #c7a0ff;
+    text-decoration: underline;
+}
+
+.login-esqueci-senha:disabled {
+    cursor: wait;
+    opacity: .55;
+}
