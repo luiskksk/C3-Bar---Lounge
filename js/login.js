@@ -1,5 +1,6 @@
 import {
     signInWithEmailAndPassword,
+    sendPasswordResetEmail,
     signInWithPopup
 } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js";
 
@@ -20,6 +21,9 @@ const senhaInput =
 
 const btnGoogle =
     document.querySelector("#login-google");
+
+const btnEsqueciSenha =
+    document.querySelector("#login-esqueci-senha");
 
 const mensagem =
     document.querySelector("#login-mensagem");
@@ -144,6 +148,53 @@ formLogin?.addEventListener(
         }
     }
 );
+
+
+/* =====================================
+   RECUPERAR SENHA PELO FIREBASE
+===================================== */
+
+btnEsqueciSenha?.addEventListener("click", async () => {
+
+    const email = emailInput.value.trim();
+
+    if (!email) {
+        mostrarMensagem(
+            "Digite seu e-mail no campo acima para receber o link de recuperação.",
+            "erro"
+        );
+        emailInput.focus();
+        return;
+    }
+
+    try {
+        btnEsqueciSenha.disabled = true;
+        mostrarMensagem("Enviando e-mail de recuperação...", "carregando");
+
+        await sendPasswordResetEmail(auth, email);
+
+        mostrarMensagem(
+            "Se houver uma conta com esse e-mail, você receberá um link para redefinir sua senha. Confira também o spam.",
+            "sucesso"
+        );
+    } catch (erro) {
+        console.error("ERRO AO RECUPERAR SENHA:", erro.code, erro);
+
+        let texto = "Não foi possível enviar o e-mail. Tente novamente mais tarde.";
+
+        if (erro.code === "auth/invalid-email") {
+            texto = "Digite um e-mail válido.";
+        } else if (erro.code === "auth/too-many-requests") {
+            texto = "Muitas tentativas. Aguarde um pouco antes de tentar novamente.";
+        } else if (erro.code === "auth/network-request-failed") {
+            texto = "Falha de conexão. Verifique sua internet.";
+        }
+
+        mostrarMensagem(texto, "erro");
+    } finally {
+        btnEsqueciSenha.disabled = false;
+    }
+});
 
 
 /* =====================================
