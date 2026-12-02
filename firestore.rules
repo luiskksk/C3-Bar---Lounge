@@ -1,0 +1,151 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function estaLogado() {
+      return request.auth != null;
+    }
+
+    function ehAdmin() {
+      return estaLogado()
+        && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
+        && get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.admin == true;
+    }
+
+    function donoDoDocumento() {
+      return estaLogado() && resource.data.uid == request.auth.uid;
+    }
+
+    // USUÁRIOS
+    match /usuarios/{userId} {
+      allow read: if estaLogado()
+        && (request.auth.uid == userId || ehAdmin());
+
+      allow create: if estaLogado()
+        && request.auth.uid == userId
+        && request.resource.data.uid == userId
+        && request.resource.data.keys().hasAll(['uid', 'nome', 'email', 'foto', 'criadoEm'])
+        && request.resource.data.keys().hasOnly(['uid', 'nome', 'email', 'foto', 'criadoEm'])
+        && request.resource.data.nome is string
+        && request.resource.data.email is string
+        && request.resource.data.foto is string;
+
+      // O cliente só pode alterar os campos básicos do próprio perfil.
+      // O campo admin nunca pode ser criado ou alterado pelo cliente.
+      allow update: if estaLogado()
+        && request.auth.uid == userId
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['nome', 'foto'])
+        && request.resource.data.nome is string
+        && request.resource.data.foto is string;
+
+      allow delete: if false;
+    }
+
+    // RESERVAS
+    match /reservas/{reservaId} {
+      allow create: if estaLogado()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'pendente'
+        && request.resource.data.keys().hasAll([
+          'uid', 'nome', 'email', 'data', 'horario',
+          'pessoas', 'observacoes', 'status', 'criadoEm'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'uid', 'nome', 'email', 'data', 'horario',
+          'pessoas', 'observacoes', 'status', 'criadoEm'
+        ])
+        && request.resource.data.nome is string
+        && request.resource.data.email is string
+        && request.resource.data.data is string
+        && request.resource.data.horario is string
+        && request.resource.data.pessoas is int
+        && request.resource.data.pessoas >= 1
+        && request.resource.data.pessoas <= 20
+        && request.resource.data.observacoes is string;
+
+      allow read: if donoDoDocumento() || ehAdmin();
+
+      allow update: if ehAdmin()
+        || (
+          donoDoDocumento()
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.status == 'cancelada'
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'canceladoEm'])
+        );
+
+      allow delete: if ehAdmin();
+    }
+
+    // PEDIDOS
+    match /pedidos/{pedidoId} {
+      allow create: if estaLogado()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'pendente'
+        && request.resource.data.keys().hasAll([
+          'uid', 'cliente', 'itens', 'total', 'observacao', 'status', 'criadoEm'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'uid', 'cliente', 'itens', 'total', 'observacao', 'status', 'criadoEm'
+        ])
+        && request.resource.data.cliente is map
+        && request.resource.data.cliente.keys().hasOnly(['nome', 'email', 'telefone'])
+        && request.resource.data.itens is list
+        && request.resource.data.itens.size() > 0
+        && request.resource.data.itens.size() <= 30
+        && request.resource.data.total is number
+        && request.resource.data.total >= 0
+        && request.resource.data.observacao is string;
+
+      allow read: if donoDoDocumento() || ehAdmin();
+      allow update, delete: if ehAdmin();
+    }
+
+    // MENSAGENS DE CONTATO
+    // Visitantes podem enviar contato, mas não podem se passar por um usuário logado.
+    match /mensagens/{mensagemId} {
+      allow create: if
+        request.resource.data.keys().hasAll([
+          'nome', 'email', 'assunto', 'mensagem',
+          'uid', 'usuarioLogado', 'criadoEm', 'lida', 'respondido'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'nome', 'email', 'assunto', 'mensagem',
+          'uid', 'usuarioLogado', 'criadoEm', 'lida', 'respondido'
+        ])
+        && request.resource.data.nome is string
+        && request.resource.data.nome.size() > 0
+        && request.resource.data.nome.size() <= 100
+        && request.resource.data.email is string
+        && request.resource.data.email.size() <= 254
+        && request.resource.data.assunto is string
+        && request.resource.data.assunto.size() > 0
+        && request.resource.data.assunto.size() <= 120
+        && request.resource.data.mensagem is string
+        && request.resource.data.mensagem.size() > 0
+        && request.resource.data.mensagem.size() <= 3000
+        && request.resource.data.lida == false
+        && request.resource.data.respondido == false
+        && (
+          (estaLogado()
+            && request.resource.data.uid == request.auth.uid
+            && request.resource.data.usuarioLogado == true)
+          ||
+          (!estaLogado()
+            && request.resource.data.uid == null
+            && request.resource.data.usuarioLogado == false)
+        );
+
+      allow read: if (estaLogado() && resource.data.uid == request.auth.uid)
+        || ehAdmin();
+      allow update, delete: if ehAdmin();
+    }
+
+    // BLOQUEIO PADRÃO
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
