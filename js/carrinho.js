@@ -14,12 +14,23 @@ import { auth, db } from "./firebase.js";
 ============================================================ */
 
 const CHAVE_CARRINHO = "c3_carrinho";
+const QUANTIDADE_MAXIMA = 20;
 
-let carrinho = JSON.parse(
-    localStorage.getItem(CHAVE_CARRINHO)
-) || [];
+function carregarCarrinho() {
+    try {
+        const dados = JSON.parse(localStorage.getItem(CHAVE_CARRINHO) || "[]");
+        if (!Array.isArray(dados)) return [];
+        return dados.filter(p => p && typeof p.nome === "string" && p.nome.trim() && Number.isFinite(Number(p.preco)) && Number(p.preco) > 0 && Number.isInteger(Number(p.quantidade)) && Number(p.quantidade) > 0 && typeof p.imagem === "string").map(p => ({ nome: p.nome.slice(0, 100), preco: Number(p.preco), imagem: p.imagem, quantidade: Math.min(Number(p.quantidade), QUANTIDADE_MAXIMA) }));
+    } catch (erro) {
+        console.warn("Carrinho local inválido; iniciando vazio.", erro);
+        return [];
+    }
+}
 
+let carrinho = carregarCarrinho();
 let usuarioAtual = null;
+let liberarAuth;
+const authPronto = new Promise(resolve => { liberarAuth = resolve; });
 
 
 /* ============================================================
@@ -27,9 +38,8 @@ let usuarioAtual = null;
 ============================================================ */
 
 onAuthStateChanged(auth, (usuario) => {
-
     usuarioAtual = usuario;
-
+    liberarAuth(usuario);
 });
 
 
@@ -57,6 +67,11 @@ function formatarPreco(valor) {
         .toFixed(2)
         .replace(".", ",");
 
+}
+
+
+function escaparHTML(valor) {
+    return String(valor ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 
 
@@ -132,6 +147,11 @@ function mostrarAviso(mensagem) {
 
 function adicionarProduto(nome, preco, imagem) {
 
+    if (!nome || !Number.isFinite(Number(preco)) || Number(preco) <= 0) {
+        mostrarAviso("Não foi possível adicionar este produto.");
+        return;
+    }
+
     const existente =
         carrinho.find(
             produto =>
@@ -140,6 +160,11 @@ function adicionarProduto(nome, preco, imagem) {
 
 
     if (existente) {
+
+        if (existente.quantidade >= QUANTIDADE_MAXIMA) {
+            mostrarAviso("Limite de 20 unidades por produto.");
+            return;
+        }
 
         existente.quantidade++;
 
@@ -209,7 +234,7 @@ function alterarQuantidade(nome, valor) {
     }
 
 
-    produto.quantidade += valor;
+    produto.quantidade = Math.min(QUANTIDADE_MAXIMA, produto.quantidade + valor);
 
 
     if (produto.quantidade <= 0) {
@@ -736,8 +761,8 @@ function atualizarCarrinho() {
 
                         ? `
                             <img
-                                src="${produto.imagem}"
-                                alt="${produto.nome}"
+                                src="${escaparHTML(produto.imagem)}"
+                                alt="${escaparHTML(produto.nome)}"
                             >
                         `
 
@@ -763,7 +788,7 @@ function atualizarCarrinho() {
 
 
                     <h3>
-                        ${produto.nome}
+                        ${escaparHTML(produto.nome)}
                     </h3>
 
 
@@ -781,7 +806,7 @@ function atualizarCarrinho() {
                         <button
                             type="button"
                             class="c3-carrinho-qtd"
-                            data-nome="${produto.nome}"
+                            data-nome="${escaparHTML(produto.nome)}"
                             data-valor="-1"
                         >
                             −
@@ -796,7 +821,7 @@ function atualizarCarrinho() {
                         <button
                             type="button"
                             class="c3-carrinho-qtd"
-                            data-nome="${produto.nome}"
+                            data-nome="${escaparHTML(produto.nome)}"
                             data-valor="1"
                         >
                             +
@@ -810,8 +835,8 @@ function atualizarCarrinho() {
                 <button
                     type="button"
                     class="c3-carrinho-remover"
-                    data-nome="${produto.nome}"
-                    aria-label="Remover ${produto.nome}"
+                    data-nome="${escaparHTML(produto.nome)}"
+                    aria-label="Remover ${escaparHTML(produto.nome)}"
                 >
                     ×
                 </button>
@@ -935,7 +960,9 @@ function fecharCarrinho() {
    CHECKOUT
 ============================================================ */
 
-function abrirCheckout() {
+async function abrirCheckout() {
+
+    await authPronto;
 
     if (carrinho.length === 0) {
 
@@ -1036,7 +1063,7 @@ function abrirCheckout() {
 
                             <span>
                                 ${produto.quantidade}x
-                                ${produto.nome}
+                                ${escaparHTML(produto.nome)}
                             </span>
 
                             <strong>
@@ -1064,7 +1091,7 @@ function abrirCheckout() {
                             type="text"
                             id="checkout-nome"
                             value="${
-                                usuarioAtual.displayName || ""
+                                escaparHTML(usuarioAtual.displayName || "")
                             }"
                             required
                         >
@@ -1078,7 +1105,7 @@ function abrirCheckout() {
                             type="email"
                             id="checkout-email"
                             value="${
-                                usuarioAtual.email || ""
+                                escaparHTML(usuarioAtual.email || "")
                             }"
                             required
                         >
